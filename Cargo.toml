@@ -1,0 +1,75 @@
+[package]
+name        = "hermes_rust_ingest"
+version     = "0.3.0"
+edition     = "2021"
+description = "HERMES — Rust/Polars data engineering pipeline (Phase 3)"
+authors     = ["HERMES Engineering <eng@hermes-hft.internal>"]
+
+# ─── Forbid unsafe globally; unsafe_ffi module has its own #[allow] ──────────
+# (applied in lib.rs with #![forbid(unsafe_code)])
+
+[lib]
+name    = "hermes_ingest"
+crate-type = ["cdylib", "rlib"]  # cdylib for C++ FFI, rlib for internal tests
+
+[[bin]]
+name = "normalise_ticks"
+path = "src/bin/normalise_ticks.rs"
+
+[[bin]]
+name = "gt_score_runner"
+path = "src/bin/gt_score_runner.rs"
+
+[dependencies]
+# Data engineering
+polars          = { version = "0.39", features = [
+    "lazy",
+    "parquet",
+    "arrow",
+    "temporal",
+    "strings",
+    "csv",
+    "json",
+    "dtype-struct",
+    "dtype-categorical",
+    "streaming",          # streaming out-of-core for large tick datasets
+] }
+
+# Async runtime — all I/O is async; blocking I/O is a build error
+tokio           = { version = "1.36", features = ["full"] }
+
+# Serialisation
+serde           = { version = "1.0", features = ["derive"] }
+serde_json      = "1.0"
+
+# Error handling
+anyhow          = "1.0"
+thiserror       = "1.0"
+
+# Timestamp / time utilities
+chrono          = { version = "0.4", features = ["serde"] }
+
+# Logging
+tracing         = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Numeric / statistics
+statrs          = "0.16"   # mean, variance, ln for GT-Score
+rayon           = "1.9"    # parallel iterator for batch feature engineering
+
+# Shared memory IPC (C++ ↔ Rust boundary — preferred over C ABI cdylib)
+shared_memory   = "0.12"
+
+[dev-dependencies]
+criterion       = { version = "0.5", features = ["html_reports"] }
+proptest        = "1.4"   # property-based tests for CRDT merge correctness
+
+[profile.release]
+opt-level       = 3
+lto             = "fat"
+codegen-units   = 1
+panic           = "abort"
+
+[profile.bench]
+inherits        = "release"
+debug           = true      # keep symbols for perf profiling
